@@ -4,6 +4,7 @@
 
 > 当前版本是 **v0.1.0-preview.1 微信专用预览版**，面向 **Android 17 通用**。
 > 已实测 ColorOS 17（一加 13）和澎湃OS 4；vivo/OriginOS 尚未验证。
+> 微信侧验证的是**国内版 8.0.80 (3202)**，国内版不支持 FCM。
 > QQ 还未实现，见下方 Roadmap。
 
 仓库：<https://github.com/lvdao222/ReplyBanner>  
@@ -25,7 +26,8 @@
 | Android 17 + 澎湃OS 4 | 已验证 |
 | Android 17 + vivo/OriginOS | 未验证 |
 | Android 16 及以下 | 未验证 |
-| 微信 8.0.80 (3202) | 已验证 |
+| 国内版微信 8.0.80 (3202) | 已验证 |
+| 国际版 WeChat 8.0.80 | 未验证；versionName 相同也可能不是同一构建 |
 | 其他微信版本 | 未验证 |
 
 模块依赖的是微信 8.0.80 的 AUTO 回复通道，以及 Android 17 SystemUI 对标准
@@ -33,6 +35,24 @@
 Android 17 上理论上通用；vivo 对通知栏有额外定制，暂未验证。
 
 微信升级后 hook 点可能失效。
+
+### 国内版微信 vs 国际版 WeChat
+
+国内版微信和国际版 WeChat 都可能显示 `8.0.80`，但 `versionCode`、构建通道和
+推送链路并不保证一致；国内版甚至会提示“可更新”。**不要用 `versionName`
+判断兼容性**，本项目验证的是国内版 `8.0.80 (3202)`。
+
+国内版微信不支持 FCM，通知走腾讯自有通道或厂商推送；国际版 WeChat 可能使用
+FCM/Google 推送。模块本身不依赖 FCM，但它只复用通知里的 AUTO 回复通道：
+如果通知是由 OEM 推送代发、微信主进程已被系统杀掉，或者国际版的构建没有
+这段 AUTO 数据，就可能出现“没有回复按钮”或“有按钮但发送失败/转圈”。
+
+遇到这种情况先确认：
+
+1. 装的是国内版微信 `8.0.80 (3202)`，不是国际版或别的 `8.0.80` 构建；
+2. LSPosed 日志里有 `ReplyBanner: loaded` 和 `hooked bu1.a.*`；
+3. 通知 extras 里有 `android.car.EXTENSIONS -> car_conversation`；
+4. 微信没有被系统强制停止，电池优化/自启动没有拦截。
 
 ## 原理
 
