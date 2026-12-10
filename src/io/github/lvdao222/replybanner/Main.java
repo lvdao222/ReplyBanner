@@ -1,0 +1,278 @@
+package io.github.lvdao222.replybanner;
+
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.RemoteInput;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.drawable.Icon;
+import android.os.Bundle;
+import android.service.notification.StatusBarNotification;
+
+import java.util.Arrays;
+
+import de.robv.android.xposed.IXposedHookLoadPackage;
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XC_MethodReplacement;
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
+import de.robv.android.xposed.callbacks.XC_LoadPackage;
+
+public final class Main implements IXposedHookLoadPackage {
+
+    private static final String TAG = "ReplyBanner";
+    private static final String WECHAT = "com.tencent.mm";
+    private static final String CAR_EXTENDER = "android.car.EXTENSIONS";
+    private static final String CAR_BUNDLE = "car_conversation";
+    private static final String REMOTE_INPUT = "remote_input";
+    private static final String ON_REPLY = "on_reply";
+    private static final String REPLY_RECEIVER =
+            "com.tencent.mm.plugin.auto.service.MMAutoMessageReplyReceiver";
+    private static final String REPLY_TEXT_KEY = "key_voice_reply_text";
+    private static final String USERNAME_KEY = "key_username";
+    private static final boolean DEBUG = false;
+
+    @Override
+    public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
+        if (!WECHAT.equals(lpparam.packageName)) {
+            return;
+        }
+
+        log("loaded in " + lpparam.processName);
+        hookCarGates(lpparam);
+        hookNotify();
+        hookReplyReceiver(lpparam);
+    }
+
+    /**
+     * WeChat 8.0.80 only builds its AUTO reply payload when all three car-mode
+     * checks pass. They live in the obfuscated auto plugin class bu1.a.
+     */
+    private static void hookCarGates(XC_LoadPackage.LoadPackageParam lpparam) {
+        for (String method : new String[]{"b", "c", "d"}) {
+            try {
+                XposedHelpers.findAndHookMethod(
+                        "bu1.a",
+                        lpparam.classLoader,
+                        method,
+                        new XC_MethodReplacement() {
+                            @Override
+                            protected Object replaceHookedMethod(MethodHookParam param) {
+                                return Boolean.TRUE;
+                            }
+                        });
+                log("hooked bu1.a." + method);
+            } catch (Throwable t) {
+                XposedBridge.log(TAG + ": failed to hook bu1.a." + method + ": " + t);
+            }
+        }
+    }
+
+    private static void hookNotify() {
+        try {
+            XposedBridge.hookAllMethods(NotificationManager.class, "notify", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    for (Object arg : param.args) {
+                        if (arg instanceof Notification) {
+                            decorate((Notification) arg);
+                        }
+                    }
+                }
+            });
+            log("hooked NotificationManager.notify");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": notify hook failed: " + t);
+        }
+    }
+
+    /**
+     * WeChat's AUTO receiver sends the message but never updates the posted
+     * notification. SystemUI therefore keeps the RemoteInput in its "sending"
+     * state forever. Re-posting the same notification after the send clears the
+     * spinner and keeps the reply action available for the next message.
+     */
+    private static void hookReplyReceiver(XC_LoadPackage.LoadPackageParam lpparam) {
+        try {
+            XposedHelpers.findAndHookMethod(
+                    REPLY_RECEIVER,
+                    lpparam.classLoader,
+                    "onReceive",
+                    Context.class,
+                    Intent.class,
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            refreshNotification((Context) param.args[0], (Intent) param.args[1]);
+                        }
+                    });
+            log("hooked reply receiver");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": reply receiver hook failed: " + t);
+        }
+    }
+
+    private static void refreshNotification(Context context, Intent intent) {
+        try {
+            Bundle results = RemoteInput.getResultsFromIntent(intent);
+            CharSequence text = results == null ? null : results.getCharSequence(REPLY_TEXT_KEY);
+            if (text == null || text.length() == 0) {
+                return;
+            }
+
+            NotificationManager manager =
+                    (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null) {
+                return;
+            }
+
+            String username = intent.getStringExtra(USERNAME_KEY);
+            StatusBarNotification target = chooseNotification(manager, username);
+            if (target == null) {
+                log("no active notification to refresh");
+                return;
+            }
+
+            Notification notification = target.getNotification();
+            appendReplyHistory(notification, text);
+            notification.flags |= Notification.FLAG_ONLY_ALERT_ONCE;
+            manager.notify(target.getTag(), target.getId(), notification);
+            log("notification refreshed after reply, id=" + target.getId()
+                    + ", tag=" + target.getTag());
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": refresh notification failed: " + t);
+        }
+    }
+
+    private static StatusBarNotification chooseNotification(
+            NotificationManager manager, String username) {
+        StatusBarNotification[] active = manager.getActiveNotifications();
+        StatusBarNotification newest = null;
+        for (StatusBarNotification item : active) {
+            Notification notification = item.getNotification();
+            if (!hasReplyAction(notification)) {
+                continue;
+            }
+            Bundle car = carBundle(notification);
+            if (car != null && username != null && containsParticipant(car, username)) {
+                return item;
+            }
+            if (newest == null || item.getPostTime() > newest.getPostTime()) {
+                newest = item;
+            }
+        }
+        return newest;
+    }
+
+    private static boolean containsParticipant(Bundle car, String username) {
+        String[] participants = car.getStringArray("participants");
+        if (participants == null) {
+            return false;
+        }
+        for (String participant : participants) {
+            if (username.equals(participant)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void appendReplyHistory(Notification notification, CharSequence text) {
+        Bundle extras = notification.extras;
+        if (extras == null) {
+            return;
+        }
+        CharSequence[] old = extras.getCharSequenceArray(
+                Notification.EXTRA_REMOTE_INPUT_HISTORY);
+        if (old == null) {
+            old = new CharSequence[0];
+        }
+        CharSequence[] history = Arrays.copyOf(old, old.length + 1);
+        history[old.length] = text;
+        if (history.length > 10) {
+            history = Arrays.copyOfRange(history, history.length - 10, history.length);
+        }
+        extras.putCharSequenceArray(Notification.EXTRA_REMOTE_INPUT_HISTORY, history);
+    }
+
+    private static void decorate(Notification notification) {
+        try {
+            Bundle extras = notification.extras;
+            if (extras == null) {
+                return;
+            }
+
+            Bundle car = carBundle(notification);
+            if (car == null || hasReplyAction(notification)) {
+                if (DEBUG) {
+                    log("no reply payload, keys=" + extras.keySet());
+                }
+                return;
+            }
+
+            RemoteInput input = car.getParcelable(REMOTE_INPUT);
+            PendingIntent reply = car.getParcelable(ON_REPLY);
+            if (input == null || reply == null) {
+                XposedBridge.log(TAG + ": car payload incomplete, input=" + input + " reply=" + reply);
+                return;
+            }
+
+            Notification.Action action = new Notification.Action.Builder(
+                    Icon.createWithResource("android", android.R.drawable.ic_menu_send),
+                    "回复",
+                    reply)
+                    .addRemoteInput(input)
+                    .build();
+
+            Notification.Action[] oldActions = notification.actions;
+            Notification.Action[] actions;
+            if (oldActions == null || oldActions.length == 0) {
+                actions = new Notification.Action[]{action};
+            } else {
+                actions = Arrays.copyOf(oldActions, oldActions.length + 1);
+                actions[oldActions.length] = action;
+            }
+            notification.actions = actions;
+            log("reply action added, channel=" + notification.getChannelId()
+                    + ", actions=" + actions.length);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": decorate failed: " + t);
+        }
+    }
+
+    private static Bundle carBundle(Notification notification) {
+        Bundle extras = notification.extras;
+        if (extras == null) {
+            return null;
+        }
+        Bundle car = extras.getBundle(CAR_EXTENDER);
+        if (car != null) {
+            car = car.getBundle(CAR_BUNDLE);
+        }
+        if (car == null) {
+            car = extras.getBundle(CAR_BUNDLE);
+        }
+        return car;
+    }
+
+    private static boolean hasReplyAction(Notification notification) {
+        Notification.Action[] actions = notification.actions;
+        if (actions == null) {
+            return false;
+        }
+        for (Notification.Action action : actions) {
+            RemoteInput[] inputs = action.getRemoteInputs();
+            if (inputs != null && inputs.length > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void log(String message) {
+        if (DEBUG) {
+            XposedBridge.log(TAG + ": " + message);
+        }
+    }
+}

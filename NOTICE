@@ -1,0 +1,6 @@
+ReplyBanner
+Copyright 2026 lvdao222
+
+This product's build depends on the Xposed API 82
+(https://api.xposed.info/), which is licensed under the Apache License 2.0.
+The API jar is a compile-time dependency and is not bundled in the APK.
