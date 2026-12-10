@@ -2,9 +2,9 @@
 
 给微信通知加上类似 iOS 的原生快捷回复：收到消息后展开通知，直接输入文字并发送回原会话。
 
-> 当前版本是 **v0.1.0-preview.2 微信专用预览版**，面向 **Android 17 通用**。
+> 当前版本是 **v0.1.0-preview.3 微信专用预览版**，面向 **Android 17 通用**。
 > 已实测 ColorOS 17（一加 13）和澎湃OS 4；vivo/OriginOS 尚未验证。
-> 微信侧验证的是**国内版 8.0.80 (3202)**，国内版不支持 FCM。
+> 微信侧验证的是 **8.0.80 (3202) 构建**（当前实测为 Google Play 安装）；国内版不支持 FCM。
 > QQ 还未实现，见下方 Roadmap。
 
 仓库：<https://github.com/lvdao222/ReplyBanner>  
@@ -27,8 +27,8 @@
 | Android 17 + 澎湃OS 4 | 已验证 |
 | Android 17 + vivo/OriginOS | 未验证 |
 | Android 16 及以下 | 未验证 |
-| 国内版微信 8.0.80 (3202) | 已验证 |
-| 国际版 WeChat 8.0.80 | 未验证；versionName 相同也可能不是同一构建 |
+| 微信 8.0.80 (3202) 构建（Play 商店安装） | 已验证 |
+| 其他微信 8.0.80 / 其他 versionCode | 未验证；versionName 相同也可能不是同一构建 |
 | 其他微信版本 | 未验证 |
 
 模块依赖的是微信 8.0.80 的 AUTO 回复通道，以及 Android 17 SystemUI 对标准
@@ -41,7 +41,12 @@ Android 17 上理论上通用；vivo 对通知栏有额外定制，暂未验证�
 
 国内版微信和国际版 WeChat 都可能显示 `8.0.80`，但 `versionCode`、构建通道和
 推送链路并不保证一致；国内版甚至会提示“可更新”。**不要用 `versionName`
-判断兼容性**，本项目验证的是国内版 `8.0.80 (3202)`。
+判断兼容性**。本项目验证的是 `8.0.80 (3202)` 构建；当前实测设备是从
+Google Play 安装的。
+
+诊断页里的 `安装来源: com.android.vending` 只表示 Android 记录的安装/更新
+渠道，不等于 Play 商店的正版校验，也不能单独用来判断国内版/国际版。以
+`versionCode` 和诊断页的“已验证构建”为准。
 
 国内版微信不支持 FCM，通知走腾讯自有通道或厂商推送；国际版 WeChat 可能使用
 FCM/Google 推送。模块本身不依赖 FCM，但它只复用通知里的 AUTO 回复通道：
@@ -50,7 +55,7 @@ FCM/Google 推送。模块本身不依赖 FCM，但它只复用通知里的 AUTO
 
 遇到这种情况先确认：
 
-1. 装的是国内版微信 `8.0.80 (3202)`，不是国际版或别的 `8.0.80` 构建；
+1. 诊断页显示的是“已验证构建 8.0.80 (3202)”，不是别的 `8.0.80`/versionCode；
 2. LSPosed 日志里有 `ReplyBanner: loaded` 和 `hooked bu1.a.*`；
 3. 通知 extras 里有 `android.car.EXTENSIONS -> car_conversation`；
 4. 微信没有被系统强制停止，电池优化/自启动没有拦截。
@@ -103,7 +108,7 @@ action，不重写通知文案，也不伪造聊天历史。
 
 - 模块版本、设备/ROM、Android 版本
 - 微信 `versionName` / `versionCode` / 安装来源
-- 是否识别为已验证的国内版 `8.0.80 (3202)`
+- 是否识别为已验证构建 `8.0.80 (3202)`
 - 微信进程是否上报 Hook 状态（`5/5`）
 - 是否捕获到 `car_conversation`
 - “复制诊断信息”按钮，方便贴到 Issue

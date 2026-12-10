@@ -114,24 +114,20 @@ public final class DiagnosticsActivity extends Activity {
         } else {
             long code = wechat.getLongVersionCode();
             String installer = installerOf(pm, "com.tencent.mm");
-            boolean knownBuild = "8.0.80".equals(wechat.versionName) && code == 3202L;
+            boolean verifiedBuild = "8.0.80".equals(wechat.versionName) && code == 3202L;
 
             out.append("versionName: ").append(wechat.versionName).append('\n');
             out.append("versionCode: ").append(code).append('\n');
             out.append("targetSdk: ").append(wechat.applicationInfo.targetSdkVersion).append('\n');
             out.append("安装来源: ").append(installer == null ? "未知" : installer).append('\n');
             out.append("构建判断: ")
-                    .append(knownBuild ? "国内版 8.0.80 (3202)，已验证" : "非已验证构建")
+                    .append(verifiedBuild ? "已验证构建 8.0.80 (3202)" : "未验证构建")
                     .append('\n');
-            if (!knownBuild && "8.0.80".equals(wechat.versionName)) {
+            if (!verifiedBuild && "8.0.80".equals(wechat.versionName)) {
                 out.append("注意: 同为 8.0.80，versionCode 不同就是另一个构建，未验证。\n");
             }
             if ("com.android.vending".equals(installer)) {
-                if (knownBuild) {
-                    out.append("提示: 来源是 Google Play，但 versionCode=3202，按国内版构建处理；来源不等于构建通道。\n");
-                } else {
-                    out.append("提示: Google Play 来源且不是 3202，可能是国际版 WeChat。\n");
-                }
+                out.append("提示: 安装来源是 Google Play；安装渠道不等于构建通道。\n");
             }
         }
 
@@ -159,7 +155,7 @@ public final class DiagnosticsActivity extends Activity {
         }
 
         out.append("\n== 说明 ==\n");
-        out.append("国内版微信 8.0.80 (3202) 已验证；国际版即使同为 8.0.80 也未验证。\n");
+        out.append("微信 8.0.80 (3202) 构建已验证；其他 8.0.80/versionCode 未验证。\n");
         out.append("国内版不支持 FCM；通知由厂商推送代发或微信进程被强杀时，回复可能不可用。\n");
         out.append("Hook 为空时：确认 LSPosed 已启用、作用域勾选微信，然后重启微信。\n");
         return out.toString();
