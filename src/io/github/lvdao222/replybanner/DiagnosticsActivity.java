@@ -127,7 +127,11 @@ public final class DiagnosticsActivity extends Activity {
                 out.append("注意: 同为 8.0.80，versionCode 不同就是另一个构建，未验证。\n");
             }
             if ("com.android.vending".equals(installer)) {
-                out.append("提示: Google Play 来源，可能是国际版 WeChat。\n");
+                if (knownBuild) {
+                    out.append("提示: 来源是 Google Play，但 versionCode=3202，按国内版构建处理；来源不等于构建通道。\n");
+                } else {
+                    out.append("提示: Google Play 来源且不是 3202，可能是国际版 WeChat。\n");
+                }
             }
         }
 

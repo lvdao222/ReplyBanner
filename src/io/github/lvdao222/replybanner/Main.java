@@ -131,6 +131,10 @@ public final class Main implements IXposedHookLoadPackage {
     }
 
     private static void hookApplicationCreate(XC_LoadPackage.LoadPackageParam lpparam) {
+        String process = lpparam.processName;
+        if (!WECHAT.equals(process) && !(WECHAT + ":push").equals(process)) {
+            return;
+        }
         try {
             XposedHelpers.findAndHookMethod(
                     Application.class,

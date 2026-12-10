@@ -8,6 +8,10 @@
         android:minSdkVersion="29"
         android:targetSdkVersion="35" />
 
+    <queries>
+        <package android:name="com.tencent.mm" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -18,7 +22,7 @@
             android:name=".DiagnosticsActivity"
             android:exported="true"
             android:label="ReplyBanner 诊断"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            android:theme="@style/AppTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

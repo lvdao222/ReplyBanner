@@ -25,12 +25,14 @@ public final class StatusReceiver extends BroadcastReceiver {
                 .putInt(StatusContract.KEY_HOOKS,
                         intent.getIntExtra(StatusContract.EXTRA_HOOKS, 0))
                 .putBoolean(StatusContract.KEY_CAR_SEEN, carSeen)
-                .putString(StatusContract.KEY_CHANNEL,
-                        intent.getStringExtra(StatusContract.EXTRA_CHANNEL))
                 .putString(StatusContract.KEY_WECHAT_VERSION_NAME,
                         intent.getStringExtra(StatusContract.EXTRA_WECHAT_VERSION_NAME))
                 .putLong(StatusContract.KEY_WECHAT_VERSION_CODE,
                         intent.getLongExtra(StatusContract.EXTRA_WECHAT_VERSION_CODE, 0));
+        String channel = intent.getStringExtra(StatusContract.EXTRA_CHANNEL);
+        if (channel != null && !channel.isEmpty()) {
+            editor.putString(StatusContract.KEY_CHANNEL, channel);
+        }
         editor.apply();
     }
 }
