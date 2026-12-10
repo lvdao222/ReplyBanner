@@ -104,6 +104,9 @@ public final class DiagnosticsActivity extends Activity {
         out.append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
         out.append("Android ").append(Build.VERSION.RELEASE)
                 .append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
+        out.append("用户: ")
+                .append(android.os.Process.myUid() / 100000)
+                .append('\n');
         out.append("ROM: ").append(Build.DISPLAY).append('\n');
 
         out.append("\n== 微信 ==\n");
@@ -114,7 +117,8 @@ public final class DiagnosticsActivity extends Activity {
         } catch (Throwable ignored) {
         }
         if (wechat == null) {
-            out.append("未安装\n");
+            out.append("当前用户未安装微信。\n");
+            out.append("如果使用系统分身/多用户，请在该用户内安装 ReplyBanner 并打开诊断页。\n");
         } else {
             long code = wechat.getLongVersionCode();
             String installer = installerOf(pm, "com.tencent.mm");
