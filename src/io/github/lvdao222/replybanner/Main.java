@@ -4,8 +4,11 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.RemoteInput;
+import android.app.AndroidAppHelper;
+import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.graphics.drawable.Icon;
 import android.os.Bundle;
 import android.service.notification.StatusBarNotification;
@@ -33,6 +36,10 @@ public final class Main implements IXposedHookLoadPackage {
     private static final String USERNAME_KEY = "key_username";
     private static final boolean DEBUG = false;
 
+    private static XC_LoadPackage.LoadPackageParam sLpparam;
+    private static int sHooks;
+    private static boolean sCarReported;
+
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
         if (!WECHAT.equals(lpparam.packageName)) {
@@ -40,16 +47,20 @@ public final class Main implements IXposedHookLoadPackage {
         }
 
         log("loaded in " + lpparam.processName);
-        hookCarGates(lpparam);
-        hookNotify();
-        hookReplyReceiver(lpparam);
+        sLpparam = lpparam;
+        int gates = hookCarGates(lpparam);
+        boolean notify = hookNotify();
+        boolean receiver = hookReplyReceiver(lpparam);
+        sHooks = gates + (notify ? 1 : 0) + (receiver ? 1 : 0);
+        hookApplicationCreate(lpparam);
     }
 
     /**
      * WeChat 8.0.80 only builds its AUTO reply payload when all three car-mode
      * checks pass. They live in the obfuscated auto plugin class bu1.a.
      */
-    private static void hookCarGates(XC_LoadPackage.LoadPackageParam lpparam) {
+    private static int hookCarGates(XC_LoadPackage.LoadPackageParam lpparam) {
+        int hooked = 0;
         for (String method : new String[]{"b", "c", "d"}) {
             try {
                 XposedHelpers.findAndHookMethod(
@@ -62,14 +73,16 @@ public final class Main implements IXposedHookLoadPackage {
                                 return Boolean.TRUE;
                             }
                         });
+                hooked++;
                 log("hooked bu1.a." + method);
             } catch (Throwable t) {
                 XposedBridge.log(TAG + ": failed to hook bu1.a." + method + ": " + t);
             }
         }
+        return hooked;
     }
 
-    private static void hookNotify() {
+    private static boolean hookNotify() {
         try {
             XposedBridge.hookAllMethods(NotificationManager.class, "notify", new XC_MethodHook() {
                 @Override
@@ -82,8 +95,10 @@ public final class Main implements IXposedHookLoadPackage {
                 }
             });
             log("hooked NotificationManager.notify");
+            return true;
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": notify hook failed: " + t);
+            return false;
         }
     }
 
@@ -93,7 +108,7 @@ public final class Main implements IXposedHookLoadPackage {
      * state forever. Re-posting the same notification after the send clears the
      * spinner and keeps the reply action available for the next message.
      */
-    private static void hookReplyReceiver(XC_LoadPackage.LoadPackageParam lpparam) {
+    private static boolean hookReplyReceiver(XC_LoadPackage.LoadPackageParam lpparam) {
         try {
             XposedHelpers.findAndHookMethod(
                     REPLY_RECEIVER,
@@ -108,8 +123,62 @@ public final class Main implements IXposedHookLoadPackage {
                         }
                     });
             log("hooked reply receiver");
+            return true;
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": reply receiver hook failed: " + t);
+            return false;
+        }
+    }
+
+    private static void hookApplicationCreate(XC_LoadPackage.LoadPackageParam lpparam) {
+        try {
+            XposedHelpers.findAndHookMethod(
+                    Application.class,
+                    "onCreate",
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            Application application = (Application) param.thisObject;
+                            sendStatus(application, false, null);
+                        }
+                    });
+            log("hooked Application.onCreate");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": Application.onCreate hook failed: " + t);
+        }
+    }
+
+    private static void sendStatus(Context context, boolean carSeen, String channel) {
+        if (sLpparam == null || context == null) {
+            return;
+        }
+        try {
+            PackageInfo info = context.getPackageManager()
+                    .getPackageInfo(sLpparam.packageName, 0);
+            Intent intent = new Intent(StatusContract.ACTION_STATUS);
+            intent.setClassName(StatusContract.MODULE_PACKAGE,
+                    StatusContract.MODULE_PACKAGE + ".StatusReceiver");
+            intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
+            intent.putExtra(StatusContract.EXTRA_PROCESS, sLpparam.processName);
+            intent.putExtra(StatusContract.EXTRA_HOOKS, sHooks);
+            intent.putExtra(StatusContract.EXTRA_CAR_SEEN, carSeen);
+            intent.putExtra(StatusContract.EXTRA_CHANNEL, channel);
+            intent.putExtra(StatusContract.EXTRA_WECHAT_VERSION_NAME, info.versionName);
+            intent.putExtra(StatusContract.EXTRA_WECHAT_VERSION_CODE, info.getLongVersionCode());
+            context.sendBroadcast(intent);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": status broadcast failed: " + t);
+        }
+    }
+
+    private static void reportCarSeen(String channel) {
+        if (sCarReported) {
+            return;
+        }
+        sCarReported = true;
+        Context context = AndroidAppHelper.currentApplication();
+        if (context != null) {
+            sendStatus(context, true, channel);
         }
     }
 
@@ -204,10 +273,14 @@ public final class Main implements IXposedHookLoadPackage {
             }
 
             Bundle car = carBundle(notification);
-            if (car == null || hasReplyAction(notification)) {
+            if (car == null) {
                 if (DEBUG) {
                     log("no reply payload, keys=" + extras.keySet());
                 }
+                return;
+            }
+            reportCarSeen(notification.getChannelId());
+            if (hasReplyAction(notification)) {
                 return;
             }
 
