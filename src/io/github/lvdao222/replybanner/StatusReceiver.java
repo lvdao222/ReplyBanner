@@ -25,6 +25,8 @@ public final class StatusReceiver extends BroadcastReceiver {
                 .putInt(StatusContract.KEY_HOOKS,
                         intent.getIntExtra(StatusContract.EXTRA_HOOKS, 0))
                 .putBoolean(StatusContract.KEY_CAR_SEEN, carSeen)
+                .putString(StatusContract.KEY_GATE_CLASS,
+                        intent.getStringExtra(StatusContract.EXTRA_GATE_CLASS))
                 .putString(StatusContract.KEY_WECHAT_VERSION_NAME,
                         intent.getStringExtra(StatusContract.EXTRA_WECHAT_VERSION_NAME))
                 .putLong(StatusContract.KEY_WECHAT_VERSION_CODE,

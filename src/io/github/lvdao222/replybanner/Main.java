@@ -39,6 +39,7 @@ public final class Main implements IXposedHookLoadPackage {
     private static XC_LoadPackage.LoadPackageParam sLpparam;
     private static int sHooks;
     private static boolean sCarReported;
+    private static String sGateClass = "-";
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
@@ -60,11 +61,22 @@ public final class Main implements IXposedHookLoadPackage {
      * checks pass. They live in the obfuscated auto plugin class bu1.a.
      */
     private static int hookCarGates(XC_LoadPackage.LoadPackageParam lpparam) {
+        for (String className : new String[]{"bu1.a", "ys1.a"}) {
+            int hooked = hookGateClass(lpparam, className);
+            if (hooked == 3) {
+                sGateClass = className;
+                return hooked;
+            }
+        }
+        return 0;
+    }
+
+    private static int hookGateClass(XC_LoadPackage.LoadPackageParam lpparam, String className) {
         int hooked = 0;
         for (String method : new String[]{"b", "c", "d"}) {
             try {
                 XposedHelpers.findAndHookMethod(
-                        "bu1.a",
+                        className,
                         lpparam.classLoader,
                         method,
                         new XC_MethodReplacement() {
@@ -74,9 +86,9 @@ public final class Main implements IXposedHookLoadPackage {
                             }
                         });
                 hooked++;
-                log("hooked bu1.a." + method);
+                log("hooked " + className + "." + method);
             } catch (Throwable t) {
-                XposedBridge.log(TAG + ": failed to hook bu1.a." + method + ": " + t);
+                log("failed to hook " + className + "." + method + ": " + t);
             }
         }
         return hooked;
@@ -167,6 +179,7 @@ public final class Main implements IXposedHookLoadPackage {
             intent.putExtra(StatusContract.EXTRA_HOOKS, sHooks);
             intent.putExtra(StatusContract.EXTRA_CAR_SEEN, carSeen);
             intent.putExtra(StatusContract.EXTRA_CHANNEL, channel);
+            intent.putExtra(StatusContract.EXTRA_GATE_CLASS, sGateClass);
             intent.putExtra(StatusContract.EXTRA_WECHAT_VERSION_NAME, info.versionName);
             intent.putExtra(StatusContract.EXTRA_WECHAT_VERSION_CODE, info.getLongVersionCode());
             context.sendBroadcast(intent);

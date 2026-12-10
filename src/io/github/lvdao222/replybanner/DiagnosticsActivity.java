@@ -8,6 +8,8 @@ import android.content.SharedPreferences;
 import android.content.pm.InstallSourceInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,6 +22,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
+import java.security.MessageDigest;
 import java.util.Date;
 import java.util.Locale;
 
@@ -106,7 +109,8 @@ public final class DiagnosticsActivity extends Activity {
         out.append("\n== 微信 ==\n");
         PackageInfo wechat = null;
         try {
-            wechat = pm.getPackageInfo("com.tencent.mm", 0);
+            wechat = pm.getPackageInfo("com.tencent.mm",
+                    PackageManager.GET_SIGNING_CERTIFICATES);
         } catch (Throwable ignored) {
         }
         if (wechat == null) {
@@ -119,6 +123,7 @@ public final class DiagnosticsActivity extends Activity {
             out.append("versionName: ").append(wechat.versionName).append('\n');
             out.append("versionCode: ").append(code).append('\n');
             out.append("targetSdk: ").append(wechat.applicationInfo.targetSdkVersion).append('\n');
+            out.append("签名 SHA-256: ").append(signatureSha256(wechat)).append('\n');
             out.append("安装来源: ").append(installer == null ? "未知" : installer).append('\n');
             out.append("构建判断: ")
                     .append(verifiedBuild ? "已验证构建 8.0.80 (3202)" : "未验证构建")
@@ -145,6 +150,8 @@ public final class DiagnosticsActivity extends Activity {
             out.append("car_conversation: ")
                     .append(prefs.getBoolean(StatusContract.KEY_CAR_SEEN, false)
                             ? "已捕获" : "未捕获").append('\n');
+            out.append("AutoLogic: ")
+                    .append(prefs.getString(StatusContract.KEY_GATE_CLASS, "-")).append('\n');
             out.append("通道: ")
                     .append(prefs.getString(StatusContract.KEY_CHANNEL, "-")).append('\n');
             out.append("上报微信版本: ")
@@ -180,6 +187,33 @@ public final class DiagnosticsActivity extends Activity {
             return pm.getInstallerPackageName(packageName);
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    private static String signatureSha256(PackageInfo info) {
+        try {
+            Signature[] signatures = null;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && info.signingInfo != null) {
+                SigningInfo signingInfo = info.signingInfo;
+                signatures = signingInfo.getApkContentsSigners();
+                if (signatures == null || signatures.length == 0) {
+                    signatures = signingInfo.getSigningCertificateHistory();
+                }
+            } else {
+                signatures = info.signatures;
+            }
+            if (signatures == null || signatures.length == 0) {
+                return "-";
+            }
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(signatures[0].toByteArray());
+            StringBuilder out = new StringBuilder(digest.length * 2);
+            for (byte value : digest) {
+                out.append(String.format(Locale.US, "%02x", value));
+            }
+            return out.toString();
+        } catch (Throwable t) {
+            return "读取失败";
         }
     }
 
