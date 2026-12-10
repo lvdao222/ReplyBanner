@@ -10,9 +10,16 @@
 
 ## 已验证
 
-- 一加 13 / ColorOS 17.0.1 / Android 17
+- Android 17 + ColorOS 17.0.1（一加 13）
+- Android 17 + 澎湃OS 4
 - KernelSU + LSPosed 2.2.1
 - 微信 8.0.80 (3202)
+
+## 未验证
+
+- Android 17 + vivo/OriginOS
+- Android 16 及以下
+- 其他微信版本
 
 ## 未包含
 

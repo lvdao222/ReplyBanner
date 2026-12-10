@@ -2,7 +2,8 @@
 
 给微信通知加上类似 iOS 的原生快捷回复：收到消息后展开通知，直接输入文字并发送回原会话。
 
-> 当前版本是 **v0.1.0-preview.1 微信专用预览版**，只在微信 8.0.80 + ColorOS 17 的一加 13 上验证过。
+> 当前版本是 **v0.1.0-preview.1 微信专用预览版**，面向 **Android 17 通用**。
+> 已实测 ColorOS 17（一加 13）和澎湃OS 4；vivo/OriginOS 尚未验证。
 > QQ 还未实现，见下方 Roadmap。
 
 仓库：<https://github.com/lvdao222/ReplyBanner>  
@@ -16,17 +17,22 @@
 - 不改通知内容，不替换原通知
 - 无网络权限，不保存消息，不做自动回复
 
-## 已验证环境
+## 兼容性
 
-| 项目 | 版本 |
+| 环境 | 状态 |
 | --- | --- |
-| 设备 | 一加 13 `CPH2653` |
-| 系统 | ColorOS 17.0.1 / Android 17 (SDK 37) |
-| Root | KernelSU |
-| 框架 | LSPosed 2.2.1 (7912) |
-| 微信 | 8.0.80 (3202) |
+| Android 17 + ColorOS 17（一加 13 `CPH2653`） | 已验证 |
+| Android 17 + 澎湃OS 4 | 已验证 |
+| Android 17 + vivo/OriginOS | 未验证 |
+| Android 16 及以下 | 未验证 |
+| 微信 8.0.80 (3202) | 已验证 |
+| 其他微信版本 | 未验证 |
 
-其他 ROM、Android 版本或微信版本可能可用，但未验证。微信升级后 hook 点可能失效。
+模块依赖的是微信 8.0.80 的 AUTO 回复通道，以及 Android 17 SystemUI 对标准
+`RemoteInput` / `Notification.Action` 的渲染，不是 OPPO 私有适配。因此
+Android 17 上理论上通用；vivo 对通知栏有额外定制，暂未验证。
+
+微信升级后 hook 点可能失效。
 
 ## 原理
 
