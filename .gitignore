@@ -2,6 +2,7 @@ build/
 keystore/
 .idea/
 .gradle/
+.probe/
 local.properties
 *.apk
 *.idsig

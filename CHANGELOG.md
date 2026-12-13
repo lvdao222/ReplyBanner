@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0-preview.6 - 2026-12-13
+
+- 修复国内版 3220 在 Tinker 补丁 classloader 下 Hook 不生效的问题
+- 应用启动后自动检测 `DelegateLastClassLoader`，并在其上补挂门禁、通知工厂和回复接收器
+- 国内版 3220 回复入口已在主用户真机验证
+- 诊断页区分主进程与 Push 进程状态，Hook 计数更新为 6/6
+- 修正 Push 进程状态前缀比较错误
+
 ## 0.1.0-preview.5 - 2026-12-11
 
 - 诊断页显示当前 Android 用户号（系统分身/多用户）

@@ -2,9 +2,9 @@
 
 给微信通知加上类似 iOS 的原生快捷回复：收到消息后展开通知，直接输入文字并发送回原会话。
 
-> 当前版本是 **v0.1.0-preview.5 微信专用预览版**，面向 **Android 17 通用**。
+> 当前版本是 **v0.1.0-preview.6 微信专用预览版**，面向 **Android 17 通用**。
 > 已实测 ColorOS 17（一加 13）和澎湃OS 4；vivo/OriginOS 尚未验证。
-> 微信侧验证的是 **8.0.80 (3202) 构建**（当前实测为 Google Play 安装）；国内版不支持 FCM。
+> 微信侧已验证 **8.0.80 (3202)** 和 **8.0.80 (3220)** 两个构建；国内版不支持 FCM。
 > QQ 还未实现，见下方 Roadmap。
 
 仓库：<https://github.com/lvdao222/ReplyBanner>  
@@ -27,8 +27,8 @@
 | Android 17 + 澎湃OS 4 | 已验证 |
 | Android 17 + vivo/OriginOS | 未验证 |
 | Android 16 及以下 | 未验证 |
-| 微信 8.0.80 (3202) 构建（Play 商店安装） | 已验证 |
-| 微信 8.0.80 (3220) 国内版构建 | 静态适配完成，待真机验证 |
+| 微信 8.0.80 (3202) 构建 | 已验证 |
+| 微信 8.0.80 (3220) 国内版构建 | 回复入口已验证；Tinker 补丁 classloader 已适配 |
 | 其他微信 8.0.80 / 其他 versionCode | 未验证；versionName 相同也可能不是同一构建 |
 | 其他微信版本 | 未验证 |
 
@@ -46,8 +46,7 @@ Android 17 上理论上通用；vivo 对通知栏有额外定制，暂未验证�
 
 国内版微信和国际版 WeChat 都可能显示 `8.0.80`，但 `versionCode`、构建通道和
 推送链路并不保证一致；国内版甚至会提示“可更新”。**不要用 `versionName`
-判断兼容性**。本项目验证的是 `8.0.80 (3202)` 构建；当前实测设备是从
-Google Play 安装的。
+判断兼容性**。本项目验证的是 `8.0.80 (3202)` 与 `8.0.80 (3220)` 构建。
 
 诊断页里的 `安装来源: com.android.vending` 只表示 Android 记录的安装/更新
 渠道，不等于 Play 商店的正版校验，也不能单独用来判断国内版/国际版。以
@@ -60,7 +59,7 @@ FCM/Google 推送。模块本身不依赖 FCM，但它只复用通知里的 AUTO
 
 遇到这种情况先确认：
 
-1. 诊断页显示的是“已验证构建 8.0.80 (3202)”，不是别的 `8.0.80`/versionCode；
+1. 诊断页显示的是“已验证构建 8.0.80 (3202/3220)”，不是别的 `8.0.80`/versionCode；
 2. LSPosed 日志里有 `ReplyBanner: loaded` 和 `hooked bu1.a.*`；
 3. 通知 extras 里有 `android.car.EXTENSIONS -> car_conversation`；
 4. 微信没有被系统强制停止，电池优化/自启动没有拦截。
@@ -76,12 +75,13 @@ FCM/Google 推送。模块本身不依赖 FCM，但它只复用通知里的 AUTO
   `MMAutoMessageReplyReceiver` 接收
 - 接收器最终调用微信内部发送方法
 
-普通手机上这条路径被三个车机门禁挡住。模块只做四件事：
+普通手机上这条路径被三个车机门禁挡住。模块只做五件事：
 
-1. hook `bu1.a.b/c/d`，让门禁返回 true；
-2. hook `NotificationManager.notify`，读取 `car_conversation`；
-3. 把 `remote_input` + `on_reply` 包装成普通 `Notification.Action` 追加到原通知；
-4. hook `MMAutoMessageReplyReceiver`，发送后用相同 tag/id 重发通知，清除“发送中”状态。
+1. 在应用 classloader 中 hook `bu1.a.b/c/d` 或 `ys1.a.b/c/d`，让门禁返回 true；
+2. 如果微信加载了 Tinker 补丁 dex，用 `context.getClassLoader()` 再挂一轮同样的 hook；
+3. hook `NotificationManager.notify`，读取 `car_conversation`；
+4. 把 `remote_input` + `on_reply` 包装成普通 `Notification.Action` 追加到原通知；
+5. hook `MMAutoMessageReplyReceiver`，发送后用相同 tag/id 重发通知，清除“发送中”状态。
 
 详细取舍见 [ADR 0001](docs/adr/0001-wechat-car-reply-channel.md)。
 
@@ -113,8 +113,8 @@ action，不重写通知文案，也不伪造聊天历史。
 
 - 模块版本、设备/ROM、Android 版本
 - 微信 `versionName` / `versionCode` / 安装来源
-- 是否识别为已验证构建 `8.0.80 (3202)`
-- 微信进程是否上报 Hook 状态（`5/5`）
+- 是否识别为已验证构建 `8.0.80 (3202/3220)`
+- 微信进程是否上报 Hook 状态（`6/6`）
 - 是否捕获到 `car_conversation`
 - “复制诊断信息”按钮，方便贴到 Issue
 
@@ -130,7 +130,7 @@ action，不重写通知文案，也不伪造聊天历史。
   用户，再在该用户里打开诊断页；状态广播同样按用户隔离。
 - 诊断页会显示“用户: 10”以及实际命中的 `AutoLogic` 类（3220 为 `ys1.a`）。
 - 同一个微信账号在分身登录通常会顶掉主系统微信；没有独立测试账号/备用机时，
-  3220 只能做静态适配和诊断，不能完成回复实测。
+  建议在主用户或独立测试账号上验证 3220。
 
 ## 已知限制
 
@@ -139,6 +139,8 @@ action，不重写通知文案，也不伪造聊天历史。
 - 多个会话同时有通知时，发送后优先刷新最近一条带 Reply action 的通知；
   精确的 username 匹配仍在完善。
 - 回复后通知正文是否显示已发送内容由微信/ROM 决定，模块不保证。
+- 部分 ROM（实测 ColorOS 17）会以 `sender policy` 丢弃微信发往模块的状态广播，
+  诊断页的 Hook 状态可能停留在旧数据；以 LSPosed 日志为准。
 - 微信更新可能改变混淆类名和门禁逻辑，需要重新适配。
 
 ## 构建

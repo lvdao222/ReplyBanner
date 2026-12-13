@@ -122,7 +122,8 @@ public final class DiagnosticsActivity extends Activity {
         } else {
             long code = wechat.getLongVersionCode();
             String installer = installerOf(pm, "com.tencent.mm");
-            boolean verifiedBuild = "8.0.80".equals(wechat.versionName) && code == 3202L;
+            boolean verifiedBuild = "8.0.80".equals(wechat.versionName)
+                    && (code == 3202L || code == 3220L);
 
             out.append("versionName: ").append(wechat.versionName).append('\n');
             out.append("versionCode: ").append(code).append('\n');
@@ -130,7 +131,8 @@ public final class DiagnosticsActivity extends Activity {
             out.append("签名 SHA-256: ").append(signatureSha256(wechat)).append('\n');
             out.append("安装来源: ").append(installer == null ? "未知" : installer).append('\n');
             out.append("构建判断: ")
-                    .append(verifiedBuild ? "已验证构建 8.0.80 (3202)" : "未验证构建")
+                    .append(verifiedBuild
+                            ? "已验证构建 8.0.80 (3202/3220)" : "未验证构建")
                     .append('\n');
             if (!verifiedBuild && "8.0.80".equals(wechat.versionName)) {
                 out.append("注意: 同为 8.0.80，versionCode 不同就是另一个构建，未验证。\n");
@@ -150,7 +152,8 @@ public final class DiagnosticsActivity extends Activity {
             out.append("进程: ")
                     .append(prefs.getString(StatusContract.KEY_PROCESS, "-")).append('\n');
             out.append("Hook: ")
-                    .append(prefs.getInt(StatusContract.KEY_HOOKS, 0)).append("/5\n");
+                    .append(prefs.getInt(StatusContract.KEY_HOOKS, 0))
+                    .append('/').append(StatusContract.TOTAL_HOOKS).append('\n');
             out.append("car_conversation: ")
                     .append(prefs.getBoolean(StatusContract.KEY_CAR_SEEN, false)
                             ? "已捕获" : "未捕获").append('\n');
@@ -164,12 +167,39 @@ public final class DiagnosticsActivity extends Activity {
                     .append(prefs.getLong(StatusContract.KEY_WECHAT_VERSION_CODE, 0L))
                     .append(")\n");
         }
+        out.append('\n');
+        appendProcessStatus(out, prefs, "主进程", StatusContract.PREFIX_MAIN);
+        appendProcessStatus(out, prefs, "Push 进程", StatusContract.PREFIX_PUSH);
 
         out.append("\n== 说明 ==\n");
-        out.append("微信 8.0.80 (3202) 构建已验证；其他 8.0.80/versionCode 未验证。\n");
+        out.append("微信 8.0.80 (3202/3220) 构建已验证；其他 versionCode 未验证。\n");
         out.append("国内版不支持 FCM；通知由厂商推送代发或微信进程被强杀时，回复可能不可用。\n");
         out.append("Hook 为空时：确认 LSPosed 已启用、作用域勾选微信，然后重启微信。\n");
+        out.append("部分 ROM 会拦截状态广播；数据不更新时以 LSPosed 日志为准。\n");
         return out.toString();
+    }
+
+    private static void appendProcessStatus(
+            StringBuilder out, SharedPreferences prefs, String label, String prefix) {
+        long last = prefs.getLong(prefix + StatusContract.SUFFIX_LAST_STATUS, 0L);
+        if (last == 0L) {
+            out.append(label).append(": 未上报\n");
+            return;
+        }
+        out.append(label).append(": ").append(formatTime(last))
+                .append(" | Hook ")
+                .append(prefs.getInt(prefix + StatusContract.SUFFIX_HOOKS, 0))
+                .append('/').append(StatusContract.TOTAL_HOOKS)
+                .append(" | AutoLogic ")
+                .append(prefs.getString(prefix + StatusContract.SUFFIX_GATE_CLASS, "-"));
+        if (prefs.getBoolean(prefix + StatusContract.SUFFIX_CAR_SEEN, false)) {
+            out.append(" | car 已捕获");
+        }
+        String channel = prefs.getString(prefix + StatusContract.SUFFIX_CHANNEL, null);
+        if (channel != null) {
+            out.append(" | ").append(channel);
+        }
+        out.append('\n');
     }
 
     private void copyDiagnostics() {

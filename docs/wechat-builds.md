@@ -9,7 +9,7 @@
 | targetSdk | 35 | 34 |
 | AutoLogic 类 | `bu1.a` | `ys1.a` |
 | 签名证书 SHA-256 | `0fe4ff85c215918396dadc7cd8ce6963339af33d37751a56e54c7206b63a3c7c` | 同左 |
-| 模块状态 | 已验证 | 静态适配；诊断页在 user 10 已确认 `ys1.a`，但分身登录会顶掉主系统微信，尚无回复实测 |
+| 模块状态 | 已验证 | 回复入口已在主用户真机验证；已适配 Tinker 补丁 classloader |
 
 ## 结论
 
@@ -20,6 +20,10 @@
   `bu1.a` / `ys1.a`，诊断页会显示实际命中的类。
 - `MMAutoMessageReplyReceiver`、`car_conversation`、`key_voice_reply_text`
   在 3220 中仍然存在，发送通道结构未变。
+- 3220 会从 Tinker 补丁目录
+  `/data/user/0/com.tencent.mm/tinker/.../tinker_classN.apk` 加载
+  `DelegateLastClassLoader`。只在 `lpparam.classLoader` 上挂钩会漏掉实际运行的
+  通知类；模块现在会在应用启动后用 `context.getClassLoader()` 补挂一轮。
 
 ## FCM
 
